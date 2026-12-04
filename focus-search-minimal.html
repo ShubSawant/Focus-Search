@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Focus Search</title>
+<style>
+  :root {
+    --bg: #f4f5f2;
+    --ink: #1c2b27;
+    --muted: #7a8781;
+    --line: #d3d9d4;
+    --accent: #1f6f5c;
+    --accent-ink: #fff;
+    box-sizing: border-box;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #14201d; --ink: #e6efe9; --muted: #8da098; --line: #2c3f3a; --accent: #5cc4a6; --accent-ink: #0d1a17; }
+  }
+  *, *::before, *::after { box-sizing: inherit; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px;
+  }
+  form { width: 100%; max-width: 560px; position: relative; }
+  input {
+    width: 100%;
+    font: inherit; font-size: 1.4rem;
+    padding: 12px 2px;
+    border: 0; border-bottom: 2px solid var(--line);
+    border-radius: 0;
+    background: transparent; color: var(--ink);
+    outline: none;
+  }
+  input:focus { border-bottom-color: var(--accent); }
+  input::placeholder { color: var(--muted); }
+  ul {
+    position: absolute; left: 0; right: 0; top: 100%;
+    margin: 4px 0 0; padding: 0; list-style: none;
+  }
+  li { padding: 10px 2px; font-size: 1.1rem; color: var(--muted); cursor: pointer; border-radius: 4px; }
+  li:hover, li.on { color: var(--ink); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+  footer {
+    position: fixed; bottom: 14px; left: 24px; right: 24px;
+    text-align: center; font-size: 0.75rem; color: var(--muted);
+  }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<form id="f" role="search">
+  <input id="q" type="search" placeholder="Search for what you came to watch" autocomplete="off" autofocus required
+         role="combobox" aria-expanded="false" aria-controls="sug" aria-label="Search YouTube">
+  <ul id="sug" role="listbox" hidden></ul>
+</form>
+<footer>Independent tool. Not affiliated with or endorsed by YouTube or Google. YouTube is a trademark of Google LLC.</footer>
+
+<script>
+  var q = document.getElementById("q"), sug = document.getElementById("sug");
+  var items = [], active = -1, timer = null, lastQ = "";
+
+  function go(term) {
+    term = term.trim();
+    if (term) window.location.href = "https://www.youtube.com/results?search_query=" + encodeURIComponent(term);
+  }
+  function hide() { sug.hidden = true; active = -1; q.setAttribute("aria-expanded", "false"); }
+  function show(list) {
+    items = list; active = -1; sug.innerHTML = "";
+    if (!list.length) return hide();
+    list.forEach(function (t) {
+      var li = document.createElement("li");
+      li.setAttribute("role", "option");
+      li.textContent = t;
+      li.onmousedown = function (e) { e.preventDefault(); go(t); };
+      sug.appendChild(li);
+    });
+    sug.hidden = false; q.setAttribute("aria-expanded", "true");
+  }
+  function mark() {
+    Array.prototype.forEach.call(sug.children, function (li, i) { li.classList.toggle("on", i === active); });
+  }
+
+  // YouTube's public autocomplete, loaded with a script tag. If it can't load, search still works.
+  window.__ytSuggest = function (d) {
+    try { if (q.value.trim() === lastQ) show((d[1] || []).map(function (x) { return x[0]; }).slice(0, 6)); }
+    catch (e) { hide(); }
+  };
+  function fetchSug(t) {
+    lastQ = t;
+    var old = document.getElementById("sugjs"); if (old) old.remove();
+    var s = document.createElement("script");
+    s.id = "sugjs"; s.onerror = hide;
+    s.src = "https://suggestqueries.google.com/complete/search?client=youtube&ds=yt&jsonp=__ytSuggest&q=" + encodeURIComponent(t);
+    document.head.appendChild(s);
+  }
+
+  document.getElementById("f").addEventListener("submit", function (e) { e.preventDefault(); go(q.value); });
+  q.addEventListener("input", function () {
+    clearTimeout(timer);
+    var t = q.value.trim();
+    if (!t) return hide();
+    timer = setTimeout(function () { fetchSug(t); }, 150);
+  });
+  q.addEventListener("keydown", function (e) {
+    if (sug.hidden) return;
+    if (e.key === "ArrowDown") { e.preventDefault(); active = (active + 1) % items.length; q.value = items[active]; mark(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); active = (active - 1 + items.length) % items.length; q.value = items[active]; mark(); }
+    else if (e.key === "Escape") hide();
+  });
+  q.addEventListener("blur", function () { setTimeout(hide, 100); });
+</script>
+</body>
+</html>
